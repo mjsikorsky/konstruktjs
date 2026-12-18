@@ -13,10 +13,7 @@ import {
   spanBetween
 } from './placement.js'
 import { buildWireRun } from './homestead/wire-run.js'
-import { createGateRig } from './homestead/rig.js'
-import { createMotionRig } from './motionRig.js'
-import { createCoverRig } from './coverRig.js'
-import { createRainBarrelRig } from './workshop/barrel.js'
+import { createRig } from './rigs.js'
 import { createAssemblyRig } from './assemblyRig.js'
 import { roadOnBridge } from './paths/road.js'
 import { createDrainCut, drainAlongRoad } from './paths/drain.js'
@@ -34,14 +31,6 @@ const BUILTIN_APPROACH_KINDS = new Set([
   'shoreRamp',
   'road',
   'paving'
-])
-const MOTION_RIG_KINDS = new Set(['playFrame', 'vault', 'greenhouse'])
-const GATE_RIG_KINDS = new Set([
-  'yardFence',
-  'estateFence',
-  'gardenPortal',
-  'arborGate',
-  'post-rail'
 ])
 const GEOMETRY_EDGE_TYPES = new Set([
   'span',
@@ -900,29 +889,19 @@ function attachRig(node, model) {
     }
   }
   if (cfg.coverProgress !== undefined) {
-    const rig = createCoverRig(model)
-    rig.setProgress(cfg.coverProgress)
-    return { type: 'cover', rig }
+    const rig = createRig(model)
+    rig.set({ cover: cfg.coverProgress })
+    return { type: rig.type, rig }
   }
   if (cfg.barrelFill !== undefined) {
-    const rig = createRainBarrelRig(model)
-    rig.setFill(cfg.barrelFill)
-    return { type: 'rainBarrel', rig }
+    const rig = createRig(model)
+    rig.set({ fill: cfg.barrelFill })
+    return { type: rig.type, rig }
   }
   if (cfg.channels && Object.keys(cfg.channels).length) {
-    if (MOTION_RIG_KINDS.has(node.kind)) {
-      const rig = createMotionRig(model)
-      rig.set(cfg.channels)
-      return { type: 'motion', rig }
-    }
-    if (GATE_RIG_KINDS.has(node.kind)) {
-      const rig = createGateRig(model)
-      const first = cfg.channels.leaf0 ?? cfg.channels.first ?? 0
-      const second = cfg.channels.leaf1 ?? cfg.channels.second
-      rig.setAngles(first, second)
-      return { type: 'gate', rig }
-    }
-    throw new TypeError(`Node "${node.id}" (kind "${node.kind}") does not support rig.channels.`)
+    const rig = createRig(model)
+    rig.set(cfg.channels)
+    return { type: rig.type, rig }
   }
   return null
 }

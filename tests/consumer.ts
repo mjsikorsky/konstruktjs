@@ -11,6 +11,7 @@ import { createDrainCut, drainAlongRoad, type DrainProfile } from 'konstruktjs'
 import { createBasinWater, createRillWater, type BasinWater } from 'konstruktjs'
 import { createRadialSite, type RadialSite } from 'konstruktjs'
 import { compileSite, validateSiteGraph, type SiteGraph } from 'konstruktjs'
+import { describeJoints, createRig, exportStructureGltf, exportStructureGlb, exportSiteGltf, exportSiteGlb, type JointDescriptor, type UnifiedRig } from 'konstruktjs'
 const sphere:RadialSite=createRadialSite({radius:900,up:{x:0,y:1,z:0},forward:{x:1,y:0,z:0},
   heightAt:dir=>dir.z*7,waterAt:dir=>dir.x>0?1:null})
 const curved:Terrain=sphere
@@ -363,7 +364,16 @@ const checkOk:boolean=check.valid
 const compiled=compileSite(siteGraph,{terrain:()=>0})
 compiled.setWaterLevel(0.25)
 const verified:boolean=compiled.verify().accepted
+const glbPromise:Promise<Uint8Array>=exportSiteGlb(compiled,{includeGraph:true})
+const gltfBundlePromise=exportSiteGltf(compiled)
+const portalForRig=buildStructure('gardenPortal',path,{gate:'double'})
+const joints:JointDescriptor[]=describeJoints(portalForRig)
+const unified:UnifiedRig=createRig(portalForRig)
+unified.set({[joints[0].id]:45})
+const structGlbPromise:Promise<Uint8Array>=exportStructureGlb(portalForRig,{includeAnimations:true})
+const structGltfPromise=exportStructureGltf(portalForRig,{includeParts:true})
+unified.dispose(); portalForRig.dispose()
 compiled.dispose()
-void checkOk; void verified
+void checkOk; void verified; void glbPromise; void gltfBundlePromise; void structGlbPromise; void structGltfPromise
 model.dispose()
 finishes.dispose()

@@ -1077,7 +1077,7 @@ export interface CompiledNode {
   readonly prototype?: Prototype
   readonly batch?: Batch
   readonly instances?: ReadonlyMap<string, SiteData & { id: string }>
-  readonly rig?: { type: 'assembly' | 'cover' | 'rainBarrel' | 'motion' | 'gate'; rig: AssemblyRig | CoverRig | RainBarrelRig | MotionRig | GateRig } | null
+  readonly rig?: { type: 'assembly' | 'cover' | 'rainBarrel' | 'motion' | 'gate'; rig: AssemblyRig | UnifiedRig } | null
   readonly water?: BasinWater | RillWater | null
   readonly recipe?: Recipe<Kind>
   readonly siteData?: SiteData | null
@@ -1111,3 +1111,58 @@ export interface CompiledSite {
   dispose(): void
 }
 export function compileSite(graph: SiteGraph, options?: SiteCompilerOptions): CompiledSite
+
+export interface JointDescriptor {
+  readonly id: string
+  readonly channel: string
+  readonly rigType: 'motion' | 'gate' | 'cover' | 'rainBarrel'
+  readonly kind: 'hinge' | 'slide' | 'progress'
+  readonly unit: 'deg' | 'm' | 'ratio'
+  readonly min: number
+  readonly max: number
+  readonly initial: number
+  readonly value?: number
+  readonly pivot?: Position
+  readonly axis?: Position
+  readonly partIds: readonly string[]
+}
+export function describeJoints(source: Structure | Plan): JointDescriptor[]
+export interface UnifiedRig {
+  readonly type: 'motion' | 'gate' | 'cover' | 'rainBarrel'
+  readonly group: Group
+  readonly joints: readonly (JointDescriptor & { readonly value: number })[]
+  readonly channels: readonly {
+    readonly id: string
+    readonly unit: 'deg' | 'm' | 'ratio'
+    readonly min: number
+    readonly max: number
+    readonly initial: number
+    readonly value: number
+    readonly partIds: readonly string[]
+  }[]
+  set(values: Readonly<Record<string, number>>): void
+  reset(): void
+  describe(matrix?: Matrix4, include?: Filter): SiteData
+  dispose(): void
+}
+export function createRig(model: Structure): UnifiedRig
+
+export interface GlbExportOptions {
+  includeWalkSurfaces?: boolean
+  includeSockets?: boolean
+  includeAnimations?: boolean
+  includeParts?: boolean
+  recipe?: Recipe<Kind>
+}
+export interface SiteGlbExportOptions extends Omit<GlbExportOptions, 'recipe'> {
+  includeGraph?: boolean
+}
+export interface GltfExportBundle {
+  gltf: Record<string, unknown>
+  binary: Uint8Array
+  glb: Uint8Array
+}
+export function exportStructureGltf(model: Structure | WireRun, options?: GlbExportOptions): Promise<GltfExportBundle>
+export function exportStructureGlb(model: Structure | WireRun, options?: GlbExportOptions): Promise<Uint8Array>
+export function exportSiteGltf(site: CompiledSite, options?: SiteGlbExportOptions): Promise<GltfExportBundle>
+export function exportSiteGlb(site: CompiledSite, options?: SiteGlbExportOptions): Promise<Uint8Array>
