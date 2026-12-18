@@ -141,7 +141,7 @@ async function start() {
   $('view').addEventListener('status',e=>status(e.detail))
   let recipe,timeout,started=false
   function syncLink() {
-    if(started && !plate)history.replaceState(null,'',asLink(recipe,viewer))
+    if(started && !plate)try{history.replaceState(null,'',asLink(recipe,viewer))}catch{}
   }
   function commit(next,refit=false) {
     clearTimeout(timeout)

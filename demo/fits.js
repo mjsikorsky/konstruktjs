@@ -93,7 +93,7 @@ async function start(){
     save('view',cameraView==='home'?null:cameraView)
     save('detail',detail==='low'?'low':null)
     save('survey',survey?'1':null)
-    if(url.href!==location.href)history.replaceState(null,'',url)
+    if(url.href!==location.href)try{history.replaceState(null,'',url)}catch{}
   }
 
   function stop(){

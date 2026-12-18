@@ -141,11 +141,11 @@ async function start(){
     $('spot').textContent=heading
     $('make').hidden=false
     $('make').textContent='Open '+kind.replace(/[A-Z]/g,s=>' '+s.toLowerCase())+' in studio ↗'
-    $('make').href='./?kind='+kind
+    $('make').href='./index.html?kind='+kind
     if(!plate) {
       const url=new URL(location.href)
       url.searchParams.set('spot',id)
-      history.replaceState(null,'',url)
+      try{history.replaceState(null,'',url)}catch{}
       document.title=heading+' · KonstruktJS'
     }
     invalidate()

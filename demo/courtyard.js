@@ -288,7 +288,7 @@ function linkModel(kind) {
   const link=document.querySelector('#openModel')
   if(link&&kind&&link.dataset.kind!==kind) {
     link.dataset.kind=kind
-    link.href='./?kind='+kind+'&recipe='+encodeURIComponent(JSON.stringify(site.recipes[kind]))
+    link.href='./index.html?kind='+kind+'&recipe='+encodeURIComponent(JSON.stringify(site.recipes[kind]))
     link.textContent='Edit '+({terraceStairs:'stairs',gardenPortal:'portal',rotunda:'rotunda',arcade:'arcade',balustrade:'balustrade',vineyardWall:'wall'}[kind])+' ↗'
   }
 }
@@ -362,7 +362,7 @@ async function init(){
       view(id)
       if(!plate){
         params.set('view',id)
-        history.replaceState(null,'','?'+params)
+        try{history.replaceState(null,'','?'+params)}catch{}
         btn.scrollIntoView({block:'nearest',inline:'nearest'})
       }
     }

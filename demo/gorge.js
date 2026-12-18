@@ -15,13 +15,19 @@ if(params.has('plate'))document.body.classList.add('plate')
 const setPressed=(e,v)=>e.setAttribute('aria-pressed',String(v))
 
 function cliffs() {
-  const worker=new Worker(new URL('./gorge-worker.js',import.meta.url),{type:'module'})
-  const load=quality=>new Promise((resolve,reject)=>{
-    worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data.banks)
-    worker.onerror=e=>reject(new Error(e.message||'Cannot load the cliff worker.'))
-    worker.postMessage({seed,quality})
-  })
-  return {load,dispose:()=>worker.terminate()}
+  try {
+    const worker=new Worker(new URL('./gorge-worker.js',import.meta.url),{type:'module'})
+    const load=quality=>new Promise((resolve,reject)=>{
+      worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data.banks)
+      worker.onerror=e=>reject(new Error(e.message||'Cannot load the cliff worker.'))
+      worker.postMessage({seed,quality})
+    })
+    return {load,dispose:()=>worker.terminate()}
+  } catch {
+    const mod=import('./gorge-worker.js')
+    const load=async quality=>(await mod).compileBanks(seed,quality)
+    return {load,dispose:()=>{}}
+  }
 }
 
 function survey(site) {
@@ -264,7 +270,7 @@ async function start(){
     else params.delete('design')
     if(inspect)params.set('survey','')
     else params.delete('survey')
-    history.replaceState(null,'','?'+params)
+    try{history.replaceState(null,'','?'+params)}catch{}
   }
   function select(id,side=''){
     view=id
