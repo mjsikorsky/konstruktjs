@@ -940,3 +940,174 @@ export interface Finishes {
   dispose(): void
 }
 export function createFinishes(options?: {size?: 128 | 256 | 512 | 1024; seed?: number}): Finishes
+
+export interface SiteFrame {
+  origin?: Position
+  yawDeg?: number
+  matrix?: readonly number[]
+}
+export interface PortRef {
+  node: string
+  instanceId?: string
+  selector?: 'connector' | 'endPlane' | 'segment' | 'wallAnchor' | 'fastener' | 'snapNearest'
+  connectorId?: string
+  connectorIndex?: number
+  end?: 'start' | 'end'
+  segment?: number
+  t?: number
+  anchorId?: string
+  query?: {
+    target: Point & { y?: number }
+    radius?: number
+    heightTolerance?: number
+    types?: readonly SnapHit['type'][]
+  }
+}
+export interface SiteRigState {
+  channels?: Readonly<Record<string, number>>
+  coverProgress?: number
+  barrelFill?: number
+  assemblyProgress?: number
+}
+export interface SiteNodeFlags {
+  walkable?: boolean
+  snappable?: boolean
+  wetness?: boolean
+  visible?: boolean
+  waterOverlay?: boolean
+}
+export interface StructureSiteNode<K extends Kind = Kind> {
+  id: string
+  type: 'structure'
+  kind: K
+  points?: readonly Point[]
+  options?: OptionsByKind[K]
+  detail?: Detail
+  waterLevel?: number | null
+  rig?: SiteRigState
+  flags?: SiteNodeFlags
+  tags?: readonly string[]
+}
+export interface InstancedSiteNode<K extends Kind = Kind> {
+  id: string
+  type: 'instanced'
+  kind: K
+  points: readonly Point[]
+  options?: OptionsByKind[K]
+  detail?: Detail
+  placements: readonly { id: string; position?: Position; yawDeg?: number; matrix?: readonly number[] }[]
+  flags?: SiteNodeFlags
+  tags?: readonly string[]
+}
+export interface WireRunSiteNode {
+  id: string
+  type: 'wireRun'
+  anchors: readonly {
+    id: string
+    mount: WireAnchor['mount']
+    position?: Position
+    ref?: PortRef
+    normal?: Position
+    across?: Position
+    height?: number
+  }[]
+  options?: WireOptions
+  flags?: SiteNodeFlags
+}
+export type SiteNode = StructureSiteNode | InstancedSiteNode | WireRunSiteNode
+export type SiteEdge =
+  | { id?: string; type: 'span'; target: string; start: PortRef; end: PortRef }
+  | { id?: string; type: 'approach'; target: string; to: PortRef; run: number; matchWidth?: boolean; widthInset?: number }
+  | { id?: string; type: 'extend'; target: string; from: PortRef; length: number; yawOffsetDeg?: number; elevationBinding?: 'none' | 'startY' | 'endY' | 'levelY' | 'freeboardFromWater' }
+  | { id?: string; type: 'attachPoint'; target: string; pointIndex: number; to: PortRef; offset?: { along?: number; across?: number }; copyElevation?: 'none' | 'startY' | 'endY' | 'levelY' }
+  | { id?: string; type: 'deckOverlay'; from: string; target: string }
+  | { id?: string; type: 'drainAlong'; from: string; target: string; side: 'left' | 'right' }
+  | { id?: string; type: 'terrainCut'; from: string; targets?: readonly string[]; mode?: 'drainCut' | 'excavate' | 'flattenPad' }
+  | { id?: string; type: 'wireAnchor'; target: string; anchorId: string; to: PortRef }
+export interface SiteGraph {
+  schemaVersion: '1.0.0'
+  id?: string
+  meta?: { name?: string; description?: string; seed?: number; [key: string]: unknown }
+  frame?: SiteFrame
+  environment?: {
+    waterLevel?: number | null
+    ceiling?: number
+    defaultDetail?: Detail
+    wetness?: { enabled?: boolean; band?: number; strength?: number }
+  }
+  finishes?: {
+    size?: 128 | 256 | 512 | 1024
+    seed?: number
+    wood?: string | number
+    stone?: string | number
+    relief?: number
+  }
+  nodes: readonly SiteNode[]
+  edges?: readonly SiteEdge[]
+  assertions?: {
+    minFootingReserve?: number
+    maxFootingDrift?: number
+    requireWalkContinuity?: boolean
+    requireClearHeadroom?: boolean
+    walk?: { stepHeight?: number; bodyHeight?: number; swimDepth?: number }
+  }
+}
+export interface SiteValidationResult {
+  valid: boolean
+  errors: string[]
+  order: string[]
+  dependencies: Map<string, Set<string>>
+}
+export function validateSiteGraph(graph: unknown): SiteValidationResult
+export interface SiteCompilerOptions {
+  terrain?: HeightAt | Terrain
+  finishes?: Finishes | { size?: 128 | 256 | 512 | 1024; seed?: number; wood?: ColorRepresentation; stone?: ColorRepresentation; relief?: number }
+  walk?: { stepHeight?: number; bodyHeight?: number; swimDepth?: number }
+  snap?: { crossingTolerance?: number }
+  wetness?: { enabled?: boolean; band?: number; strength?: number }
+}
+export interface CompiledNode {
+  readonly id: string
+  readonly type: SiteNode['type']
+  readonly kind: string
+  readonly group: Group
+  readonly bounds: Box3
+  readonly stats: { triangles: number; batches: number; members: number; instances?: number }
+  readonly model?: Structure | WireRun
+  readonly prototype?: Prototype
+  readonly batch?: Batch
+  readonly instances?: ReadonlyMap<string, SiteData & { id: string }>
+  readonly rig?: { type: 'assembly' | 'cover' | 'rainBarrel' | 'motion' | 'gate'; rig: AssemblyRig | CoverRig | RainBarrelRig | MotionRig | GateRig } | null
+  readonly water?: BasinWater | RillWater | null
+  readonly recipe?: Recipe<Kind>
+  readonly siteData?: SiteData | null
+  readonly revision: number
+}
+export interface SiteDiagnostics {
+  readonly order: readonly string[]
+  readonly compiled: readonly string[]
+  readonly reused: readonly string[]
+  readonly removed: readonly string[]
+  readonly stats: { nodes: number; triangles: number; batches: number; members: number }
+}
+export interface VerificationReport {
+  accepted: boolean
+  footings: { ok: boolean; maxDrift: number; minReserve: number | null; failures: { nodeId: string; footingId: string | null; drift: number; reserve: number }[] }
+  headroom: { ok: boolean; blocked: boolean; failures: { nodeId: string; surfaceId: string | null }[] }
+  walkContinuity: { ok: boolean; failures: { nodeId: string; edgeType: string; reason: string; delta?: number }[] }
+}
+export interface CompiledSite {
+  readonly group: Group
+  readonly walk: WalkSurface
+  readonly snap: SnapIndex
+  readonly wetness: Wetness | null
+  readonly nodes: ReadonlyMap<string, CompiledNode>
+  readonly order: readonly string[]
+  readonly graph: SiteGraph
+  readonly diagnostics: SiteDiagnostics
+  patch(next: SiteGraph | ((current: SiteGraph) => SiteGraph)): CompiledSite
+  setWaterLevel(waterLevel: number | null): CompiledSite
+  verify(refinedMeshes?: readonly (BufferGeometry | TerrainMesh)[]): VerificationReport
+  dispose(): void
+}
+export function compileSite(graph: SiteGraph, options?: SiteCompilerOptions): CompiledSite

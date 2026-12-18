@@ -10,6 +10,7 @@ import { createSnapIndex, roadOnBridge, type RoadProfile, type SnapHit } from 'k
 import { createDrainCut, drainAlongRoad, type DrainProfile } from 'konstruktjs'
 import { createBasinWater, createRillWater, type BasinWater } from 'konstruktjs'
 import { createRadialSite, type RadialSite } from 'konstruktjs'
+import { compileSite, validateSiteGraph, type SiteGraph } from 'konstruktjs'
 const sphere:RadialSite=createRadialSite({radius:900,up:{x:0,y:1,z:0},forward:{x:1,y:0,z:0},
   heightAt:dir=>dir.z*7,waterAt:dir=>dir.x>0?1:null})
 const curved:Terrain=sphere
@@ -347,5 +348,22 @@ buildStructure('rotunda',path,{columns:7})
 // @ts-expect-error A recess is not a gate rig.
 createGateRig(wall)
 pivot.dispose();opening.dispose();shrine.dispose();post.dispose();arcade.dispose();flight.dispose();wall.dispose()
+const siteGraph:SiteGraph={
+  schemaVersion:'1.0.0',
+  id:'typed-site',
+  environment:{waterLevel:0,defaultDetail:'low'},
+  nodes:[
+    {id:'pier',type:'structure',kind:'boardwalk',points:[{x:0,z:0},{x:4,z:0}],options:{width:1.4}},
+    {id:'ramp',type:'structure',kind:'shoreRamp'}
+  ],
+  edges:[{type:'approach',target:'ramp',to:{node:'pier',connectorId:'end'},run:2}]
+}
+const check=validateSiteGraph(siteGraph)
+const checkOk:boolean=check.valid
+const compiled=compileSite(siteGraph,{terrain:()=>0})
+compiled.setWaterLevel(0.25)
+const verified:boolean=compiled.verify().accepted
+compiled.dispose()
+void checkOk; void verified
 model.dispose()
 finishes.dispose()

@@ -35,10 +35,12 @@
     "./webgpu": {
       "types": "./src/terrain/webgpu.d.ts",
       "import": "./src/terrain/webgpu.js"
-    }
+    },
+    "./schemas/site-graph.v1.schema.json": "./schemas/site-graph.v1.schema.json"
   },
   "files": [
     "src",
+    "schemas/*.json",
     "docs/*.md",
     "docs/SPLIT-RAIL-LICENSE.txt",
     "THIRD_PARTY.md",

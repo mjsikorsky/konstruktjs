@@ -1,0 +1,535 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://konstruktjs.dev/schemas/site-graph/v1.schema.json",
+  "title": "KonstruktJS Site Graph",
+  "description": "Declarative multi-structure site graph compiled against KonstruktJS terrain, snapping, placement, and walk-surface primitives.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "nodes"],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "seed": { "type": "integer" }
+      }
+    },
+    "frame": {
+      "description": "Optional rigid SurveyFrame mapping local Y-up metres to host world coordinates.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "origin": { "$ref": "#/$defs/position" },
+        "yawDeg": { "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
+        "matrix": {
+          "description": "Column-major 4x4 Three.js Matrix4 elements; overrides origin and yawDeg when present.",
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 16,
+          "maxItems": 16
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "waterLevel": {
+          "type": ["number", "null"],
+          "description": "Constant local water elevation in metres, or null for dry ground. Overrides host waterAt when set."
+        },
+        "ceiling": {
+          "type": "number",
+          "description": "Highest terrain mesh elevation eligible as ground (maps to Terrain.ceiling)."
+        },
+        "defaultDetail": {
+          "$ref": "#/$defs/detail",
+          "default": "full"
+        },
+        "wetness": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "band": { "type": "number", "exclusiveMinimum": 0 },
+            "strength": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    },
+    "finishes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": { "enum": [128, 256, 512, 1024], "default": 256 },
+        "seed": { "type": "integer" },
+        "wood": { "$ref": "#/$defs/color" },
+        "stone": { "$ref": "#/$defs/color" },
+        "relief": { "type": "number", "minimum": 0, "maximum": 2 }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/node" }
+    },
+    "edges": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/$defs/edge" }
+    },
+    "assertions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minFootingReserve": { "type": "number", "minimum": 0, "default": 0.01 },
+        "maxFootingDrift": { "type": "number", "minimum": 0, "default": 0.05 },
+        "requireWalkContinuity": { "type": "boolean", "default": false },
+        "requireClearHeadroom": { "type": "boolean", "default": true },
+        "walk": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stepHeight": { "type": "number", "exclusiveMinimum": 0 },
+            "bodyHeight": { "type": "number", "exclusiveMinimum": 0 },
+            "swimDepth": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "detail": {
+      "enum": ["low", "full"]
+    },
+    "color": {
+      "oneOf": [
+        { "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$" },
+        { "type": "integer", "minimum": 0, "maximum": 16777215 }
+      ]
+    },
+    "portRef": {
+      "description": "Address of an attachment feature emitted by an upstream node's plan or SiteData.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node"],
+      "properties": {
+        "node": { "$ref": "#/$defs/identifier" },
+        "instanceId": {
+          "$ref": "#/$defs/identifier",
+          "description": "Required when referencing a feature on an instanced prototype node."
+        },
+        "selector": {
+          "enum": ["connector", "endPlane", "segment", "wallAnchor", "fastener", "snapNearest"],
+          "default": "connector"
+        },
+        "connectorId": {
+          "type": "string",
+          "description": "Exact Connector.id (e.g. 'start', 'end', 'deck-0', 'radial-2')."
+        },
+        "connectorIndex": {
+          "type": "integer",
+          "description": "Zero-based index (negative indices count from the end, e.g. -1 for connectors.at(-1))."
+        },
+        "end": {
+          "enum": ["start", "end"],
+          "description": "Used when selector is 'endPlane'."
+        },
+        "segment": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Used when selector is 'segment'."
+        },
+        "t": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normalized station along segment when selector is 'segment'."
+        },
+        "anchorId": {
+          "type": "string",
+          "description": "Used when selector is 'wallAnchor' or 'fastener'."
+        },
+        "query": {
+          "description": "Used when selector is 'snapNearest' (maps to SnapIndex.nearest).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target"],
+          "properties": {
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["x", "z"],
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
+              }
+            },
+            "radius": { "type": "number", "exclusiveMinimum": 0, "default": 0.25 },
+            "heightTolerance": { "type": "number", "minimum": 0, "default": 0.15 },
+            "types": {
+              "type": "array",
+              "items": { "enum": ["connector", "endpoint", "crossing", "segment"] },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    },
+    "rigState": {
+      "description": "Initial kinematic or progress state applied after node compilation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channels": {
+          "description": "Named channels for unified MotionRig / GateRig (e.g. door, vents, leaf0, leaf1, swing, sluice).",
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "coverProgress": { "type": "number", "minimum": 0, "maximum": 1 },
+        "barrelFill": { "type": "number", "minimum": 0, "maximum": 1 },
+        "assemblyProgress": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "nodeFlags": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "walkable": { "type": "boolean", "default": true },
+        "snappable": { "type": "boolean", "default": true },
+        "wetness": { "type": "boolean", "default": true },
+        "visible": { "type": "boolean", "default": true },
+        "waterOverlay": {
+          "type": "boolean",
+          "default": false,
+          "description": "Attach createBasinWater (basin) or createRillWater (stonePath profile='rill') when applicable."
+        }
+      }
+    },
+    "node": {
+      "oneOf": [
+        { "$ref": "#/$defs/structureNode" },
+        { "$ref": "#/$defs/instancedNode" },
+        { "$ref": "#/$defs/wireRunNode" }
+      ]
+    },
+    "structureNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "structure" },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Any registered Kind in KonstruktJS `kinds` (validated against per-kind schema at compile time)."
+        },
+        "points": {
+          "description": "Optional explicit 2D plan polyline in metres. May be omitted when fully derived from inbound edges (span, approach, extend, deckOverlay, drainAlong).",
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/point" }
+        },
+        "options": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": true,
+          "description": "Kind-specific OptionsByKind[kind], validated by the per-kind schema."
+        },
+        "detail": { "$ref": "#/$defs/detail" },
+        "waterLevel": {
+          "type": ["number", "null"],
+          "description": "Per-node water elevation override."
+        },
+        "rig": { "$ref": "#/$defs/rigState" },
+        "flags": { "$ref": "#/$defs/nodeFlags" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "instancedNode": {
+      "description": "Compiles one Prototype via prepareStructure and emits an instanced Batch via instantiate().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "kind", "points", "placements"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "instanced" },
+        "kind": { "type": "string", "minLength": 1 },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/point" }
+        },
+        "options": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": true
+        },
+        "detail": { "$ref": "#/$defs/detail" },
+        "placements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": { "$ref": "#/$defs/identifier" },
+              "position": { "$ref": "#/$defs/position" },
+              "yawDeg": { "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
+              "matrix": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 16,
+                "maxItems": 16
+              }
+            },
+            "anyOf": [
+              { "required": ["position"] },
+              { "required": ["matrix"] }
+            ]
+          }
+        },
+        "flags": { "$ref": "#/$defs/nodeFlags" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "wireRunNode": {
+      "description": "Compiles a multi-span overhead wire run via buildWireRun.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "anchors"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "wireRun" },
+        "anchors": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "mount"],
+            "properties": {
+              "id": { "$ref": "#/$defs/identifier" },
+              "mount": { "enum": ["pole", "roof", "wall", "socket"] },
+              "position": { "$ref": "#/$defs/position" },
+              "ref": { "$ref": "#/$defs/portRef" },
+              "normal": { "$ref": "#/$defs/position" },
+              "across": { "$ref": "#/$defs/position" },
+              "height": { "type": "number", "exclusiveMinimum": 0 }
+            },
+            "oneOf": [
+              { "required": ["position"] },
+              { "required": ["ref"] }
+            ]
+          }
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "up": { "$ref": "#/$defs/position" },
+            "detail": { "$ref": "#/$defs/detail" },
+            "strands": { "type": "integer", "minimum": 1 },
+            "spacing": { "type": "number", "exclusiveMinimum": 0 },
+            "wireDiameter": { "type": "number", "exclusiveMinimum": 0 },
+            "sag": {
+              "oneOf": [
+                { "type": "number", "minimum": 0 },
+                { "type": "array", "minItems": 1, "items": { "type": "number", "minimum": 0 } }
+              ]
+            }
+          }
+        },
+        "flags": { "$ref": "#/$defs/nodeFlags" }
+      }
+    },
+    "edge": {
+      "oneOf": [
+        { "$ref": "#/$defs/spanEdge" },
+        { "$ref": "#/$defs/approachEdge" },
+        { "$ref": "#/$defs/extendEdge" },
+        { "$ref": "#/$defs/attachPointEdge" },
+        { "$ref": "#/$defs/deckOverlayEdge" },
+        { "$ref": "#/$defs/drainAlongEdge" },
+        { "$ref": "#/$defs/terrainCutEdge" },
+        { "$ref": "#/$defs/wireAnchorEdge" }
+      ]
+    },
+    "spanEdge": {
+      "description": "Resolves a bridge node between two facing upstream connectors via spanBetween().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "start", "end"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "span" },
+        "target": { "$ref": "#/$defs/identifier" },
+        "start": { "$ref": "#/$defs/portRef" },
+        "end": { "$ref": "#/$defs/portRef" }
+      }
+    },
+    "approachEdge": {
+      "description": "Resolves an access or road node terminating at an upstream connector via approachTo().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "to", "run"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "approach" },
+        "target": { "$ref": "#/$defs/identifier" },
+        "to": { "$ref": "#/$defs/portRef" },
+        "run": { "type": "number", "minimum": 0.5, "maximum": 100 },
+        "matchWidth": { "type": "boolean", "default": true },
+        "widthInset": { "type": "number", "minimum": 0, "default": 0 }
+      }
+    },
+    "extendEdge": {
+      "description": "Projects a target node's polyline outward from an upstream connector or endPlane.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "from", "length"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "extend" },
+        "target": { "$ref": "#/$defs/identifier" },
+        "from": { "$ref": "#/$defs/portRef" },
+        "length": { "type": "number", "minimum": 0.5, "maximum": 100 },
+        "yawOffsetDeg": { "type": "number", "minimum": -180, "maximum": 180, "default": 0 },
+        "elevationBinding": {
+          "enum": ["none", "startY", "endY", "levelY", "freeboardFromWater"],
+          "default": "none"
+        }
+      }
+    },
+    "attachPointEdge": {
+      "description": "Pins one vertex of target.points to an upstream port, segment, or SnapIndex hit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "pointIndex", "to"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "attachPoint" },
+        "target": { "$ref": "#/$defs/identifier" },
+        "pointIndex": { "type": "integer", "minimum": 0 },
+        "to": { "$ref": "#/$defs/portRef" },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "along": { "type": "number", "default": 0 },
+            "across": { "type": "number", "default": 0 }
+          }
+        },
+        "copyElevation": {
+          "enum": ["none", "startY", "endY", "levelY"],
+          "default": "none"
+        }
+      }
+    },
+    "deckOverlayEdge": {
+      "description": "Derives a profile='bridge' road node from an upstream archBridge or culvert via roadOnBridge().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "from", "target"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "deckOverlay" },
+        "from": { "$ref": "#/$defs/identifier" },
+        "target": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "drainAlongEdge": {
+      "description": "Derives a drain node along the left or right gutter of an upstream road via drainAlongRoad().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "from", "target", "side"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "drainAlong" },
+        "from": { "$ref": "#/$defs/identifier" },
+        "target": { "$ref": "#/$defs/identifier" },
+        "side": { "enum": ["left", "right"] }
+      }
+    },
+    "terrainCutEdge": {
+      "description": "Applies an upstream node's terrain modification (createDrainCut or future grading stamp) to the Terrain seen by downstream target(s).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "from"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "terrainCut" },
+        "from": { "$ref": "#/$defs/identifier" },
+        "targets": {
+          "description": "Specific downstream node IDs, or omit to apply to all topologically later nodes.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "mode": {
+          "enum": ["drainCut", "excavate", "flattenPad"],
+          "default": "drainCut"
+        }
+      }
+    },
+    "wireAnchorEdge": {
+      "description": "Binds a named WireAnchor inside a wireRun target node to an upstream structure port.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "anchorId", "to"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "type": { "const": "wireAnchor" },
+        "target": { "$ref": "#/$defs/identifier" },
+        "anchorId": { "$ref": "#/$defs/identifier" },
+        "to": { "$ref": "#/$defs/portRef" }
+      }
+    }
+  }
+}
